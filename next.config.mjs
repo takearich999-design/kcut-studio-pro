@@ -1,5 +1,14 @@
 /** @type {import('next').NextConfig} */
+const isGhPages = process.env.GITHUB_PAGES === 'true';
+
 const nextConfig = {
+  ...(isGhPages
+    ? {
+        output: 'export',
+        basePath: '/kcut-studio-pro',
+        assetPrefix: '/kcut-studio-pro/',
+      }
+    : {}),
   images: {
     unoptimized: true,
   },
