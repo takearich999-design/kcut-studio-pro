@@ -9,6 +9,8 @@ import {
   getSavedModels,
 } from '@/lib/db';
 import { TemplateId, getTemplateById } from '@/lib/templates';
+import { BeatMediaItem } from '@/lib/videoEngine';
+import PlatformStreakWidget from '@/components/PlatformStreakWidget';
 import Step1ChannelVaultAd from '@/components/Step1ChannelVaultAd';
 import Step2Templates from '@/components/Step2Templates';
 import Step3KCutExport from '@/components/Step3KCutExport';
@@ -43,15 +45,26 @@ export default function KcutStudioProPage() {
   const [showKraftSign, setShowKraftSign] = useState(true);
   const [kraftLabel, setKraftLabel] = useState('ราคาส่งหน้าโกดัง');
 
-  // Step 2: 5 Templates & Batch mode
+  // Step 2: 5 Templates, Batch mode & 4-Beat Product Demo Builder
   const [activeTemplateId, setActiveTemplateId] = useState<TemplateId>('warehouse');
   const [batchMode, setBatchMode] = useState(false);
   const [batchTemplates, setBatchTemplates] = useState<TemplateId[]>(['warehouse', 'studio']);
+  const [fourBeatMode, setFourBeatMode] = useState(true);
+  const [beatDurationSec, setBeatDurationSec] = useState(2.0);
+  const [fourBeatMedia, setFourBeatMedia] = useState<
+    [BeatMediaItem, BeatMediaItem, BeatMediaItem, BeatMediaItem]
+  >([null, null, null, null]);
+  const [fourBeatLabels, setFourBeatLabels] = useState<[string, string, string, string]>([
+    '',
+    '',
+    '',
+    '',
+  ]);
 
   useEffect(() => {
     setSabReady(typeof SharedArrayBuffer !== 'undefined' && window.crossOriginIsolated === true);
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
     getChannels().then((chs) => {
       setChannels(chs);
@@ -65,7 +78,6 @@ export default function KcutStudioProPage() {
     });
   }, []);
 
-  // Load HTMLImageElement whenever selectedModel changes
   useEffect(() => {
     if (!selectedModel || selectedModel.isVideo) {
       setModelImg(null);
@@ -87,6 +99,46 @@ export default function KcutStudioProPage() {
     loadImgFromSrc(url)
       .then(setProductImg)
       .catch(() => {});
+  }
+
+  function handleUploadBeatMedia(beatIdx: 0 | 1 | 2 | 3, file: File) {
+    const url = URL.createObjectURL(file);
+    const shortName = file.name.slice(0, 16);
+    if (file.type.startsWith('video/')) {
+      const vid = document.createElement('video');
+      vid.src = url;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.loop = true;
+      vid.onloadeddata = () => {
+        vid.play().catch(() => {});
+        setFourBeatMedia((prev) => {
+          const next = [...prev] as [BeatMediaItem, BeatMediaItem, BeatMediaItem, BeatMediaItem];
+          next[beatIdx] = vid;
+          return next;
+        });
+        setFourBeatLabels((prev) => {
+          const next = [...prev] as [string, string, string, string];
+          next[beatIdx] = shortName;
+          return next;
+        });
+      };
+    } else {
+      loadImgFromSrc(url)
+        .then((img) => {
+          setFourBeatMedia((prev) => {
+            const next = [...prev] as [BeatMediaItem, BeatMediaItem, BeatMediaItem, BeatMediaItem];
+            next[beatIdx] = img;
+            return next;
+          });
+          setFourBeatLabels((prev) => {
+            const next = [...prev] as [string, string, string, string];
+            next[beatIdx] = shortName;
+            return next;
+          });
+        })
+        .catch(() => {});
+    }
   }
 
   function handleSendAdToVideo(adDataUrl: string) {
@@ -137,6 +189,8 @@ export default function KcutStudioProPage() {
 
       {/* Main Content */}
       <main className="flex-1 px-3.5 pt-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+        {step === 1 && <PlatformStreakWidget />}
+
         {step === 1 && (
           <Step1ChannelVaultAd
             channels={channels}
@@ -178,6 +232,12 @@ export default function KcutStudioProPage() {
             onToggleBatchMode={setBatchMode}
             batchTemplates={batchTemplates}
             onToggleBatchTemplate={handleToggleBatchTemplate}
+            fourBeatMode={fourBeatMode}
+            onToggleFourBeatMode={setFourBeatMode}
+            beatDurationSec={beatDurationSec}
+            onBeatDurationChange={setBeatDurationSec}
+            fourBeatLabels={fourBeatLabels}
+            onUploadBeatMedia={handleUploadBeatMedia}
             onNextStep={() => {
               setStep(3);
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -190,6 +250,9 @@ export default function KcutStudioProPage() {
             activeTemplate={activeTemplate}
             batchMode={batchMode}
             batchTemplates={batchTemplates}
+            fourBeatMode={fourBeatMode}
+            beatDurationSec={beatDurationSec}
+            fourBeatMedia={fourBeatMedia}
             productName={productName}
             salePrice={salePrice}
             originalPrice={originalPrice}
@@ -231,7 +294,7 @@ export default function KcutStudioProPage() {
           }`}
         >
           <span className="text-sm leading-none mb-0.5">🎨</span>
-          <span>2. ฉาก 5 แบบ</span>
+          <span>2. 4 จังหวะ &amp; ฉาก</span>
         </button>
 
         <button

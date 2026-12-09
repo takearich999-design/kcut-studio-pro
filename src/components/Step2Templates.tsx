@@ -10,8 +10,21 @@ interface Props {
   onToggleBatchMode: (v: boolean) => void;
   batchTemplates: TemplateId[];
   onToggleBatchTemplate: (id: TemplateId) => void;
+  fourBeatMode: boolean;
+  onToggleFourBeatMode: (v: boolean) => void;
+  beatDurationSec: number;
+  onBeatDurationChange: (v: number) => void;
+  fourBeatLabels: [string, string, string, string];
+  onUploadBeatMedia: (beatIdx: 0 | 1 | 2 | 3, file: File) => void;
   onNextStep: () => void;
 }
+
+const BEAT_META = [
+  { title: 'Beat 1: ปัญหาที่เจอ', sub: 'Pain Point / ของรก / ปัญหาก่อนใช้', emoji: '😩' },
+  { title: 'Beat 2: โคลสอัปสินค้า', sub: 'Product Close-up / เนื้อสัมผัสชัดๆ', emoji: '🔍' },
+  { title: 'Beat 3: ตอนใช้งานจริง', sub: 'In-Use Action / สาธิตแก้ปัญหาทันที', emoji: '⚡' },
+  { title: 'Beat 4: กล่อง & ป้ายราคา', sub: 'Packaging & Price Callout ปิดการขาย', emoji: '📦' },
+];
 
 export default function Step2Templates({
   activeTemplateId,
@@ -20,10 +33,96 @@ export default function Step2Templates({
   onToggleBatchMode,
   batchTemplates,
   onToggleBatchTemplate,
+  fourBeatMode,
+  onToggleFourBeatMode,
+  beatDurationSec,
+  onBeatDurationChange,
+  fourBeatLabels,
+  onUploadBeatMedia,
   onNextStep,
 }: Props) {
   return (
     <div className="space-y-4">
+      {/* 4-Beat Product Demo Builder */}
+      <section className="bg-zinc-900 border border-amber-500/40 rounded-2xl p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-amber-400">
+              🔥 โหมดเรียงภาพ 4 จังหวะป้ายยาของใช้จริง
+            </h2>
+            <p className="text-[11px] text-zinc-400">
+              อัปโหลด 3–4 รูป/คลิป ตัดสลับไว + Ken Burns โลโก้สินค้าชัด 100%
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleFourBeatMode(!fourBeatMode)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black border shrink-0 transition ${
+              fourBeatMode
+                ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                : 'bg-zinc-950 text-zinc-300 border-zinc-700'
+            }`}
+          >
+            {fourBeatMode ? 'เปิดใช้งานอยู่ ✓' : 'เปิดโหมด 4 จังหวะ'}
+          </button>
+        </div>
+
+        {fourBeatMode && (
+          <div className="space-y-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-2">
+              {BEAT_META.map((meta, idx) => {
+                const uploaded = fourBeatLabels[idx];
+                return (
+                  <label
+                    key={meta.title}
+                    className={`p-2.5 rounded-xl border-2 border-dashed cursor-pointer transition block ${
+                      uploaded
+                        ? 'border-emerald-500 bg-emerald-500/10'
+                        : 'border-zinc-700 bg-zinc-950 hover:border-zinc-500'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span>
+                        {meta.emoji} {meta.title}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-zinc-400 mt-0.5 truncate">
+                      {uploaded ? `✓ ${uploaded}` : meta.sub}
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*,video/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (f) onUploadBeatMedia(idx as 0 | 1 | 2 | 3, f);
+                      }}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 flex items-center justify-between gap-3">
+              <span className="text-xs text-zinc-300 font-semibold">
+                ความยาวต่อจังหวะ: <strong className="text-amber-400">{beatDurationSec.toFixed(1)} วิ</strong> (รวม {(beatDurationSec * 4).toFixed(1)} วิ)
+              </span>
+              <input
+                type="range"
+                min="1.5"
+                max="2.5"
+                step="0.5"
+                value={beatDurationSec}
+                onChange={(e) => onBeatDurationChange(parseFloat(e.target.value))}
+                className="w-24 accent-amber-500"
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 5 Built-in Scene & Motion Templates */}
       <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3">
         <div className="flex items-center justify-between">
           <div>

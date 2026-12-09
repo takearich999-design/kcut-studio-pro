@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { SceneTemplate, getTemplateById, TemplateId } from '@/lib/templates';
 import { SilenceCutResult, analyzeAudioSilenceLocal, playLocalPopSfx } from '@/lib/audioCutter';
 import {
+  BeatMediaItem,
   VideoRenderInput,
   renderVideoFrame,
   exportVideo1080p,
@@ -14,6 +15,9 @@ interface Props {
   activeTemplate: SceneTemplate;
   batchMode: boolean;
   batchTemplates: TemplateId[];
+  fourBeatMode: boolean;
+  beatDurationSec: number;
+  fourBeatMedia: [BeatMediaItem, BeatMediaItem, BeatMediaItem, BeatMediaItem];
   productName: string;
   salePrice: string;
   originalPrice: string;
@@ -26,6 +30,9 @@ export default function Step3KCutExport({
   activeTemplate,
   batchMode,
   batchTemplates,
+  fourBeatMode,
+  beatDurationSec,
+  fourBeatMedia,
   productName,
   salePrice,
   originalPrice,
@@ -34,6 +41,7 @@ export default function Step3KCutExport({
   adImageEl,
 }: Props) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [topHookHeadline, setTopHookHeadline] = useState('แก้ปัญหานี้จบใน 10 วิ!');
   const [scriptText, setScriptText] = useState(
     'เบื่อไหมปัญหาเดิมๆ ที่แก้ไม่จบ\nลองตัวนี้เลย ใช้งานง่ายมาก\nพิกัดปักไว้ในตะกร้าซ้ายล่างแล้วนะ'
   );
@@ -72,14 +80,20 @@ export default function Step3KCutExport({
     parsedLines[2] || '',
   ];
 
+  const effectiveDuration = fourBeatMode ? beatDurationSec * 4 : durationSec;
+
   const renderInput: VideoRenderInput = {
     template: activeTemplate,
     scriptLines,
+    topHookHeadline,
     productName,
     salePrice,
     originalPrice,
     showSafeZone,
-    durationSec,
+    durationSec: effectiveDuration,
+    fourBeatMode,
+    beatDurationSec,
+    fourBeatMedia,
     modelImg,
     productImg,
     adImageEl,
@@ -111,12 +125,12 @@ export default function Step3KCutExport({
 
     const tick = () => {
       const elapsed = (performance.now() - playStartRef.current) / 1000;
-      if (elapsed >= durationSec) {
+      if (elapsed >= effectiveDuration) {
         setIsPlaying(false);
         setCurrentTime(0);
         return;
       }
-      const seg = Math.floor(elapsed / (durationSec / 3));
+      const seg = Math.floor(elapsed / (effectiveDuration / (fourBeatMode ? 4 : 3)));
       if (seg !== lastSeg && seg >= 1) {
         playLocalPopSfx();
       }
@@ -277,8 +291,22 @@ export default function Step3KCutExport({
         )}
       </section>
 
-      {/* Concat Clips & 3-Line Quick Script */}
+      {/* Concat Clips & Top Hook + 3-Line Quick Script */}
       <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-amber-400">🔥 พาดหัวคลิปด้านบน (Top Hook Headline)</h2>
+            <span className="text-[10px] text-zinc-400">โซนบน 18–24% ไม่บังสินค้า</span>
+          </div>
+          <input
+            type="text"
+            value={topHookHeadline}
+            onChange={(e) => setTopHookHeadline(e.target.value)}
+            placeholder="เช่น แก้ปัญหานี้จบใน 10 วิ! / ของมันต้องมีติดบ้าน"
+            className="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-amber-500/40 text-sm font-bold text-amber-300 thai-crisp"
+          />
+        </div>
+
         <div>
           <h2 className="text-sm font-bold">🎬 สคริปต์ซับเด้ง 3 บรรทัด (CapCut Style)</h2>
           <p className="text-[11px] text-zinc-400">บรรทัด 1 = Hook • บรรทัด 2 = เนื้อหา • บรรทัด 3 = ชี้ตะกร้า</p>
@@ -292,7 +320,7 @@ export default function Step3KCutExport({
 
         <div className="space-y-1.5">
           <div className="text-xs font-semibold text-zinc-300">
-            ต่อคลิปอัตโนมัติ [Hook] + [Main] + [CTA] <span className="text-zinc-500 font-normal">(ไม่ใส่ = ใช้ภาพ Ken Burns 9 วิ)</span>
+            ต่อคลิปอัตโนมัติ [Hook] + [Main] + [CTA] <span className="text-zinc-500 font-normal">(ไม่ใส่ = ใช้ภาพ Ken Burns)</span>
           </div>
           <div className="grid grid-cols-3 gap-2">
             {(['Hook', 'Main Body', 'CTA'] as const).map((label, idx) => (
@@ -316,14 +344,16 @@ export default function Step3KCutExport({
       {/* Live 9:16 Preview & Controls */}
       <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold">พรีวิว 9:16 ({activeTemplate.nameTh})</span>
+          <span className="text-xs font-bold">
+            พรีวิว 9:16 ({fourBeatMode ? '4 จังหวะ • ' : ''}{activeTemplate.nameTh})
+          </span>
           <label className="flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
             <input
               type="checkbox"
               checked={showSafeZone}
               onChange={(e) => setShowSafeZone(e.target.checked)}
             />
-            <span>Safe Zone</span>
+            <span>Safe Zone (4 แพลตฟอร์ม)</span>
           </label>
         </div>
 
@@ -345,7 +375,7 @@ export default function Step3KCutExport({
             }}
             className="py-3 rounded-xl border border-zinc-700 bg-zinc-800 text-xs font-bold"
           >
-            {isPlaying ? `⏸ หยุด (${currentTime.toFixed(1)}s)` : `▶ เล่นดู (${durationSec}s)`}
+            {isPlaying ? `⏸ หยุด (${currentTime.toFixed(1)}s)` : `▶ เล่นดู (${effectiveDuration.toFixed(1)}s)`}
           </button>
           <button
             type="button"

@@ -3,14 +3,20 @@ import { toBlobURL } from '@ffmpeg/util';
 import { SceneTemplate, drawTemplateBackdrop } from './templates';
 import { EdlSegment } from './audioCutter';
 
+export type BeatMediaItem = HTMLImageElement | HTMLVideoElement | null;
+
 export interface VideoRenderInput {
   template: SceneTemplate;
   scriptLines: [string, string, string];
+  topHookHeadline?: string;
   productName: string;
   salePrice: string;
   originalPrice: string;
   showSafeZone: boolean;
   durationSec: number;
+  fourBeatMode?: boolean;
+  beatDurationSec?: number;
+  fourBeatMedia?: [BeatMediaItem, BeatMediaItem, BeatMediaItem, BeatMediaItem];
   modelImg?: HTMLImageElement | null;
   productImg?: HTMLImageElement | null;
   adImageEl?: HTMLImageElement | null;
@@ -44,7 +50,8 @@ function drawMediaWithZoom(
   media: HTMLImageElement | HTMLVideoElement,
   W: number,
   H: number,
-  zoom: number
+  zoom: number,
+  preserveLabelCrisp = false
 ) {
   const mw =
     media instanceof HTMLVideoElement
@@ -55,6 +62,29 @@ function drawMediaWithZoom(
       ? media.videoHeight || 1920
       : media.naturalHeight || media.height || 1920;
 
+  if (preserveLabelCrisp && mw / mh > 0.72) {
+    // Blurred ambient backdrop + crisp undistorted contain fit so product logos/labels never crop or warp
+    ctx.save();
+    ctx.filter = 'blur(26px) brightness(0.55)';
+    const bgScale = Math.max(W / mw, H / mh);
+    const bgW = mw * bgScale;
+    const bgH = mh * bgScale;
+    ctx.drawImage(media, (W - bgW) / 2, (H - bgH) / 2, bgW, bgH);
+    ctx.restore();
+
+    const fgScale = Math.min((W * 0.92) / mw, (H * 0.56) / mh) * zoom;
+    const fgW = mw * fgScale;
+    const fgH = mh * fgScale;
+    const fx = (W - fgW) / 2;
+    const fy = H * 0.25 + (H * 0.5 - fgH) / 2;
+    ctx.save();
+    drawRoundedRect(ctx, fx, fy, fgW, fgH, W * 0.028);
+    ctx.clip();
+    ctx.drawImage(media, fx, fy, fgW, fgH);
+    ctx.restore();
+    return;
+  }
+
   const baseScale = Math.max(W / mw, H / mh) * zoom;
   const dw = mw * baseScale;
   const dh = mh * baseScale;
@@ -62,6 +92,13 @@ function drawMediaWithZoom(
   const dy = (H - dh) / 2;
   ctx.drawImage(media, dx, dy, dw, dh);
 }
+
+const BEAT_LABELS = [
+  '1. ปัญหาที่เจอ',
+  '2. โคลสอัปสินค้า',
+  '3. ตอนใช้งานจริง',
+  '4. กล่อง & ป้ายราคา',
+];
 
 /**
  * Renders a single 9:16 frame at time tSec (0 .. durationSec)
@@ -74,39 +111,54 @@ export function renderVideoFrame(
   tSec: number
 ) {
   const s = W / 1080;
-  const total = Math.max(3, input.durationSec || 9);
-  const segDur = total / 3;
-  const segIdx = Math.min(2, Math.max(0, Math.floor(tSec / segDur)));
-  const segProgress = Math.min(1, Math.max(0, (tSec - segIdx * segDur) / segDur));
+  const isFourBeat = Boolean(input.fourBeatMode);
+  const beatDur = Math.min(2.5, Math.max(1.5, input.beatDurationSec || 2.0));
+  const total = isFourBeat ? beatDur * 4 : Math.max(3, input.durationSec || 9);
 
   // 1. Template Backdrop
   drawTemplateBackdrop(ctx, W, H, input.template, tSec);
 
-  // 2. Ken Burns + Rhythmic Jump-Cut Zoom
+  let segIdx = 0;
+  let segProgress = 0;
+  let activeMedia: BeatMediaItem = null;
+
+  if (isFourBeat) {
+    segIdx = Math.min(3, Math.max(0, Math.floor(tSec / beatDur)));
+    segProgress = Math.min(1, Math.max(0, (tSec - segIdx * beatDur) / beatDur));
+    const beats = input.fourBeatMedia || [null, null, null, null];
+    activeMedia =
+      beats[segIdx] ||
+      beats.find(Boolean) ||
+      (segIdx === 3 ? input.adImageEl : null) ||
+      input.productImg ||
+      input.modelImg ||
+      null;
+  } else {
+    const segDur = total / 3;
+    segIdx = Math.min(2, Math.max(0, Math.floor(tSec / segDur)));
+    segProgress = Math.min(1, Math.max(0, (tSec - segIdx * segDur) / segDur));
+    if (segIdx === 0) {
+      activeMedia = input.hookVideo || input.modelImg || input.adImageEl || input.productImg || null;
+    } else if (segIdx === 1) {
+      activeMedia = input.bodyVideo || input.productImg || input.adImageEl || input.modelImg || null;
+    } else {
+      activeMedia = input.ctaVideo || input.adImageEl || input.productImg || input.modelImg || null;
+    }
+  }
+
+  // 2. Ken Burns + Fast Jump-Cut Zoom
   const kenBurns =
     input.template.zoomStart +
     (input.template.zoomEnd - input.template.zoomStart) * segProgress;
   const jumpBeat =
-    segProgress < 0.14
-      ? 1 + (input.template.jumpCutZoom - 1) * (1 - segProgress / 0.14)
+    segProgress < 0.16
+      ? 1 + (input.template.jumpCutZoom - 1) * (1 - segProgress / 0.16)
       : 1;
   const zoom = kenBurns * jumpBeat;
 
-  // Choose visual for current segment: [Hook] -> [Main Body] -> [CTA]
-  let activeMedia: HTMLImageElement | HTMLVideoElement | null = null;
-  if (segIdx === 0) {
-    activeMedia = input.hookVideo || input.modelImg || input.adImageEl || input.productImg || null;
-  } else if (segIdx === 1) {
-    activeMedia = input.bodyVideo || input.productImg || input.adImageEl || input.modelImg || null;
-  } else {
-    activeMedia = input.ctaVideo || input.adImageEl || input.productImg || input.modelImg || null;
-  }
-
   if (activeMedia) {
     ctx.save();
-    // Keep inside clean full-bleed or framed card depending on image aspect
-    drawMediaWithZoom(ctx, activeMedia, W, H, zoom);
-    // Subtle dark vignette at bottom for crisp Thai subtitle readability
+    drawMediaWithZoom(ctx, activeMedia, W, H, zoom, isFourBeat);
     const vig = ctx.createLinearGradient(0, H * 0.45, 0, H);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, 'rgba(0,0,0,0.68)');
@@ -115,18 +167,61 @@ export function renderVideoFrame(
     ctx.restore();
   }
 
-  // 3. Product Pop-up Badge (appears in Body & CTA with rhythmic pop)
-  if (segIdx >= 1 && (input.productName || input.salePrice)) {
-    const popScale = segProgress < 0.18 ? 0.8 + (segProgress / 0.18) * 0.2 : 1;
+  // 3. Top-Center Bold Hook Caption Engine (18% - 24% from top, Kanit Black + thick black stroke)
+  const topHook = (input.topHookHeadline || '').trim();
+  if (topHook) {
     ctx.save();
-    const bx = 56 * s;
-    const by = 220 * s;
+    const hookY = H * 0.2;
+    const maxHookW = W * 0.82;
+    const hookFontSize = Math.round(56 * s);
+    ctx.font = `900 ${hookFontSize}px Kanit, "Noto Sans Thai", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const words = topHook.split(/\s+/);
+    const hookLines: string[] = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(test).width > maxHookW && cur) {
+        hookLines.push(cur);
+        cur = w;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) hookLines.push(cur);
+
+    const lh = hookFontSize * 1.24;
+    const totalHookH = hookLines.length * lh;
+    hookLines.slice(0, 2).forEach((ln, idx) => {
+      const ly = hookY - totalHookH / 2 + lh * (idx + 0.5);
+      ctx.lineWidth = 14 * s;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#09090b';
+      ctx.strokeText(ln, W * 0.48, ly, maxHookW);
+      ctx.fillStyle = idx === 0 ? '#facc15' : '#ffffff';
+      ctx.fillText(ln, W * 0.48, ly, maxHookW);
+    });
+    ctx.restore();
+  }
+
+  // 4. Beat / Product Pop-up Badge
+  const showPriceBadge = isFourBeat
+    ? segIdx === 3 && (input.productName || input.salePrice)
+    : segIdx >= 1 && (input.productName || input.salePrice);
+
+  if (showPriceBadge) {
+    const popScale = segProgress < 0.18 ? 0.82 + (segProgress / 0.18) * 0.18 : 1;
+    ctx.save();
+    const bx = 54 * s;
+    const by = topHook ? H * 0.275 : 220 * s;
     ctx.translate(bx, by);
     ctx.scale(popScale, popScale);
     const bw = 540 * s;
     const bh = 112 * s;
     drawRoundedRect(ctx, 0, 0, bw, bh, 22 * s);
-    ctx.fillStyle = 'rgba(9, 9, 11, 0.86)';
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
     ctx.fill();
     ctx.lineWidth = 3 * s;
     ctx.strokeStyle = input.template.accentColor;
@@ -145,18 +240,32 @@ export function renderVideoFrame(
     ctx.restore();
   }
 
-  // 4. CapCut Viral Polish: High-Contrast Thai Kinetic Subtitles inside TikTok Safe Zone
-  const line = (input.scriptLines[segIdx] || '').trim();
+  // Subtle 4-Beat step pill when in 4-Beat mode
+  if (isFourBeat) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.72)';
+    drawRoundedRect(ctx, 52 * s, H * 0.155, 290 * s, 44 * s, 14 * s);
+    ctx.fill();
+    ctx.fillStyle = input.template.accentColor;
+    ctx.font = `700 ${Math.round(22 * s)}px Kanit, "Noto Sans Thai", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(BEAT_LABELS[segIdx] || '', 68 * s, H * 0.155 + 22 * s);
+    ctx.restore();
+  }
+
+  // 5. CapCut Viral Polish: High-Contrast Thai Kinetic Subtitles inside Universal 4-Platform Safe Zone
+  const subIdx = isFourBeat ? Math.min(2, Math.floor((segIdx / 4) * 3)) : segIdx;
+  const line = (input.scriptLines[subIdx] || '').trim();
   if (line) {
     ctx.save();
-    const subY = H * 0.68; // Strictly above TikTok bottom 25% UI zone
-    const maxW = W * 0.78; // Keep clear of right 15% action buttons
-    const fontSize = Math.round(52 * s);
+    const subY = H * 0.65; // Strictly above bottom 28% UI across all 4 platforms
+    const maxW = W * 0.76; // Clear of right 16% icons
+    const fontSize = Math.round(50 * s);
     ctx.font = `900 ${fontSize}px Kanit, "Noto Sans Thai", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Word/character wrap for Thai
     const words = line.split(/\s+/);
     const lines: string[] = [];
     let current = '';
@@ -178,7 +287,7 @@ export function renderVideoFrame(
       Math.max(...lines.map((l) => ctx.measureText(l).width)) + 56 * s
     );
     const boxH = totalH + 34 * s;
-    const cx = W * 0.46; // Slightly left of center to avoid TikTok right icons
+    const cx = W * 0.45;
 
     drawRoundedRect(ctx, cx - boxW / 2, subY - boxH / 2, boxW, boxH, 22 * s);
     ctx.fillStyle = input.template.subtitleBg;
@@ -197,18 +306,23 @@ export function renderVideoFrame(
     ctx.restore();
   }
 
-  // 5. Optional Safe-Zone Visual Guide (hidden during export)
+  // 6. Universal 4-Platform Safe-Zone Visual Guide (Shopee, Reels, TikTok, Shorts)
   if (input.showSafeZone) {
     ctx.save();
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
-    ctx.fillRect(0, 0, W, H * 0.14); // Top 14%
-    ctx.fillRect(0, H * 0.75, W, H * 0.25); // Bottom 25%
-    ctx.fillRect(W * 0.85, H * 0.14, W * 0.15, H * 0.61); // Right 15%
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+    ctx.fillRect(0, 0, W, H * 0.15); // Top 15% (Tabs / Notch)
+    ctx.fillRect(0, H * 0.72, W, H * 0.28); // Bottom 28% (Basket / Captions / Nav)
+    ctx.fillRect(W * 0.84, H * 0.15, W * 0.16, H * 0.57); // Right 16% (Like / Share / Comment)
 
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
     ctx.lineWidth = 3 * s;
     ctx.setLineDash([14 * s, 10 * s]);
-    ctx.strokeRect(20 * s, H * 0.14, W * 0.83, H * 0.61);
+    ctx.strokeRect(20 * s, H * 0.15, W * 0.82 - 20 * s, H * 0.57);
+
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.92)';
+    ctx.font = `700 ${Math.round(22 * s)}px Kanit, "Noto Sans Thai", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('✓ Universal Safe Zone (Shopee • Reels • TikTok • Shorts)', W * 0.45, H * 0.13);
     ctx.restore();
   }
 }
@@ -234,10 +348,6 @@ export interface ExportResult {
   engine: 'ffmpeg' | 'mediarecorder';
 }
 
-/**
- * Local 1080x1920 Video Exporter
- * Uses @ffmpeg/ffmpeg (H.264 MP4) with automatic offline Canvas/MediaRecorder fallback.
- */
 export async function exportVideo1080p(
   input: VideoRenderInput,
   onProgress: (pct: number, status: string) => void
@@ -245,7 +355,9 @@ export async function exportVideo1080p(
   const W = 1080;
   const H = 1920;
   const fps = 24;
-  const duration = Math.max(3, input.durationSec || 9);
+  const isFourBeat = Boolean(input.fourBeatMode);
+  const beatDur = Math.min(2.5, Math.max(1.5, input.beatDurationSec || 2.0));
+  const duration = isFourBeat ? beatDur * 4 : Math.max(3, input.durationSec || 9);
   const totalFrames = Math.round(duration * fps);
 
   const canvas = document.createElement('canvas');
@@ -256,7 +368,6 @@ export async function exportVideo1080p(
 
   const cleanInput: VideoRenderInput = { ...input, showSafeZone: false };
 
-  // Try @ffmpeg/ffmpeg first for guaranteed H.264 .mp4
   try {
     onProgress(5, 'กำลังโหลดเอนจิน FFmpeg ในเครื่อง...');
     const ffmpeg = await getFFmpeg();
@@ -302,7 +413,6 @@ export async function exportVideo1080p(
     const mp4Bytes = data instanceof Uint8Array ? new Uint8Array(data) : new TextEncoder().encode(String(data));
     const outBlob = new Blob([mp4Bytes], { type: 'video/mp4' });
 
-    // Cleanup temp files
     for (let f = 0; f < totalFrames; f++) {
       await ffmpeg.deleteFile(`f_${String(f).padStart(4, '0')}.jpg`).catch(() => {});
     }
@@ -317,7 +427,6 @@ export async function exportVideo1080p(
       engine: 'ffmpeg',
     };
   } catch {
-    // 100% Offline MediaRecorder fallback (runs completely without network)
     onProgress(15, 'กำลังเรนเดอร์แบบออฟไลน์ (WebCodecs/Canvas)...');
     const stream = canvas.captureStream(fps);
     const mimeCandidates = [
