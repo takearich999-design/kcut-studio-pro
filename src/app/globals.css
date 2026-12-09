@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+html,
+body {
+  background-color: #09090b;
+  color: #ffffff;
+  overscroll-behavior-y: contain;
+}
+
+/* Crisp Thai rendering preventing floating/clipped tone marks */
+.thai-crisp {
+  line-height: 1.45;
+  text-rendering: optimizeLegibility;
+}
+
+/* Custom slim scrollbar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
