@@ -35,6 +35,7 @@ export interface VideoRenderInput {
   audioFile?: File | null;
   edlSegments?: EdlSegment[];
   variation?: ClipVariationSpec;
+  resolution?: '720p' | '1080p';
 }
 
 /**
@@ -440,8 +441,9 @@ export async function exportVideo1080p(
   input: VideoRenderInput,
   onProgress: (pct: number, status: string) => void
 ): Promise<ExportResult> {
-  const W = 1080;
-  const H = 1920;
+  const is720 = input.resolution === '720p';
+  const W = is720 ? 720 : 1080;
+  const H = is720 ? 1280 : 1920;
   const fps = 24;
   const isFourBeat = Boolean(input.fourBeatMode) && !input.singleVideo;
   const beatDur = Math.min(2.5, Math.max(1.5, input.beatDurationSec || 2.0));

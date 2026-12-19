@@ -2,9 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'KCUT STUDIO PRO — 100% Offline Android Edition',
-  description: 'สตูดิโอตัดต่อคลิปสั้น 9:16 และป้ายยา Shopee 100% ออฟไลน์บนมือถือ Android',
-  manifest: '/manifest.json',
+  title: 'KCUT STUDIO PRO — 100% Offline Mobile Edition',
+  description: 'สตูดิโอตัดต่อคลิปสั้น 9:16 และป้ายยา Shopee/TikTok ใช้งานบนมือถือได้ 100%',
+  manifest: './manifest.json',
+  icons: {
+    icon: './icon-192.svg',
+    apple: './icon-192.svg',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

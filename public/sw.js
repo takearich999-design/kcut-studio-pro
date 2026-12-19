@@ -1,5 +1,5 @@
-const CACHE_NAME = 'kcut-studio-pro-v1';
-const CORE_ASSETS = ['/', '/manifest.json', '/icon-192.svg', '/icon-512.svg'];
+const CACHE_NAME = 'kcut-studio-pro-v2';
+const CORE_ASSETS = ['./', './manifest.json', './icon-192.svg', './icon-512.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

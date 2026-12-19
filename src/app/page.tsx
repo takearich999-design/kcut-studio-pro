@@ -61,11 +61,26 @@ export default function KcutStudioProPage() {
     '',
   ]);
 
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: string }>;
+  } | null>(null);
+
   useEffect(() => {
     setSabReady(typeof SharedArrayBuffer !== 'undefined' && window.crossOriginIsolated === true);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: string }>;
+        }
+      );
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     getChannels().then((chs) => {
       setChannels(chs);
       if (chs[0]) {
@@ -76,6 +91,9 @@ export default function KcutStudioProPage() {
     getSavedModels().then((mdls) => {
       setModels(mdls);
     });
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+    };
   }, []);
 
   useEffect(() => {
@@ -172,18 +190,35 @@ export default function KcutStudioProPage() {
             </div>
             <div>
               <h1 className="text-sm font-black tracking-wide leading-tight">KCUT STUDIO PRO</h1>
-              <p className="text-[11px] text-zinc-400">100% Offline Android Edition</p>
+              <p className="text-[11px] text-zinc-400">Mobile &amp; Desktop 9:16 Studio</p>
             </div>
           </div>
-          <span
-            className={`px-2 py-1 rounded-full text-[10px] font-bold border ${
-              sabReady
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-zinc-900 border-zinc-700 text-zinc-300'
-            }`}
-          >
-            {sabReady ? '⚡ Multi-Core SAB' : '🔒 100% Offline'}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await installPrompt.prompt();
+                    await installPrompt.userChoice;
+                    setInstallPrompt(null);
+                  } catch {}
+                }}
+                className="px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-500 text-zinc-950 active:scale-95"
+              >
+                📲 ติดตั้งแอป
+              </button>
+            )}
+            <span
+              className={`px-2 py-1 rounded-full text-[10px] font-bold border ${
+                sabReady
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-zinc-900 border-zinc-700 text-zinc-300'
+              }`}
+            >
+              {sabReady ? '⚡ Multi-Core' : '🔒 Offline'}
+            </span>
+          </div>
         </div>
       </header>
 

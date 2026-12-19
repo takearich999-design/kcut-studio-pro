@@ -96,10 +96,17 @@ export default function Step3KCutExport({
   const [ctaVideo, setCtaVideo] = useState<HTMLVideoElement | null>(null);
   const [clipLabels, setClipLabels] = useState<[string, string, string]>(['', '', '']);
 
-  // Batch variation count (1, 3, 5, 10)
+  // Batch variation count (1, 3, 5, 10) & Mobile Resolution
   const [variationCount, setVariationCount] = useState<number>(1);
+  const [resolution, setResolution] = useState<'720p' | '1080p'>('1080p');
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [isListeningSpeech, setIsListeningSpeech] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setResolution('720p');
+    }
+  }, []);
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -149,6 +156,7 @@ export default function Step3KCutExport({
     ctaVideo,
     audioFile,
     edlSegments: cutResult?.segments,
+    resolution,
   };
 
   // Draw static frame when paused or inputs change
@@ -574,7 +582,7 @@ export default function Step3KCutExport({
             value={topHookHeadline}
             onChange={(e) => setTopHookHeadline(e.target.value)}
             placeholder="เช่น แก้ปัญหานี้จบใน 10 วิ! / ของมันต้องมีติดบ้าน"
-            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-amber-500/40 text-sm font-bold text-amber-300 thai-crisp"
+            className="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-amber-500/40 text-base font-bold text-amber-300 thai-crisp"
           />
         </div>
 
@@ -586,7 +594,7 @@ export default function Step3KCutExport({
             rows={3}
             value={scriptText}
             onChange={(e) => setScriptText(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs leading-relaxed thai-crisp"
+            className="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-base leading-relaxed thai-crisp"
           />
         </div>
 
@@ -598,7 +606,7 @@ export default function Step3KCutExport({
             rows={3}
             value={captionText}
             onChange={(e) => setCaptionText(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs leading-relaxed thai-crisp text-zinc-300"
+            className="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-base leading-relaxed thai-crisp text-zinc-300"
           />
         </div>
 
@@ -625,7 +633,7 @@ export default function Step3KCutExport({
               {(['Hook', 'Main Body', 'CTA'] as const).map((label, idx) => (
                 <label
                   key={label}
-                  className="py-2 px-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-950 text-center text-[11px] font-semibold cursor-pointer truncate"
+                  className="py-2.5 px-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-950 text-center text-[11px] font-semibold cursor-pointer truncate"
                 >
                   {clipLabels[idx] ? `✓ ${clipLabels[idx]}` : `+ ${label}`}
                   <input
@@ -681,7 +689,7 @@ export default function Step3KCutExport({
                 key={n}
                 type="button"
                 onClick={() => setVariationCount(n)}
-                className={`py-2 rounded-xl text-xs font-black border transition ${
+                className={`min-h-[40px] py-2 rounded-xl text-xs font-black border transition ${
                   variationCount === n
                     ? 'bg-amber-500 text-zinc-950 border-amber-400'
                     : 'bg-zinc-900 text-zinc-300 border-zinc-700'
@@ -693,6 +701,32 @@ export default function Step3KCutExport({
           </div>
         </div>
 
+        {/* Mobile / PC Resolution Toggle */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setResolution('720p')}
+            className={`min-h-[40px] py-2 px-2.5 rounded-xl text-[11px] font-bold border transition ${
+              resolution === '720p'
+                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                : 'bg-zinc-950 border-zinc-800 text-zinc-400'
+            }`}
+          >
+            ⚡ 720p (มือถือไวสุด)
+          </button>
+          <button
+            type="button"
+            onClick={() => setResolution('1080p')}
+            className={`min-h-[40px] py-2 px-2.5 rounded-xl text-[11px] font-bold border transition ${
+              resolution === '1080p'
+                ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                : 'bg-zinc-950 border-zinc-800 text-zinc-400'
+            }`}
+          >
+            💎 1080p Full HD
+          </button>
+        </div>
+
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -700,7 +734,7 @@ export default function Step3KCutExport({
               if (!isPlaying) playLocalPopSfx();
               setIsPlaying(!isPlaying);
             }}
-            className="py-3 rounded-xl border border-zinc-700 bg-zinc-800 text-xs font-bold"
+            className="min-h-[46px] py-3 rounded-xl border border-zinc-700 bg-zinc-800 text-xs font-bold"
           >
             {isPlaying ? `⏸ หยุด (${currentTime.toFixed(1)}s)` : `▶ เล่นดู (${effectiveDuration.toFixed(1)}s)`}
           </button>
@@ -708,7 +742,7 @@ export default function Step3KCutExport({
             type="button"
             disabled={isExporting}
             onClick={handleExportAll}
-            className="py-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black active:scale-[0.98]"
+            className="min-h-[46px] py-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black active:scale-[0.98]"
           >
             {isExporting
               ? `⏳ ${exportPct}%`
@@ -716,7 +750,7 @@ export default function Step3KCutExport({
               ? `⬇ สร้าง ${variationCount} คลิปไม่ซ้ำกัน`
               : batchMode && batchTemplates.length > 1
               ? `⬇ ส่งออก ${batchTemplates.length} คลิป MP4`
-              : '⬇ สร้างคลิป 1080p MP4'}
+              : `⬇ สร้างคลิป ${resolution.toUpperCase()} MP4`}
           </button>
         </div>
 
