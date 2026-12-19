@@ -1,20 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Kanit, Noto_Sans_Thai } from 'next/font/google';
 import './globals.css';
-
-const kanit = Kanit({
-  subsets: ['thai', 'latin'],
-  weight: ['500', '700', '900'],
-  variable: '--font-kanit',
-  display: 'swap',
-});
-
-const notoThai = Noto_Sans_Thai({
-  subsets: ['thai', 'latin'],
-  weight: ['500', '700', '900'],
-  variable: '--font-noto-thai',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'KCUT STUDIO PRO — 100% Offline Android Edition',
@@ -42,7 +27,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th" className={`${kanit.variable} ${notoThai.variable}`}>
+    <html lang="th">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700;900&family=Noto+Sans+Thai:wght@500;700;900&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body className="font-sans bg-zinc-950 text-white antialiased min-h-screen">
         <div className="max-w-[480px] mx-auto min-h-screen bg-zinc-950 text-white relative flex flex-col">
           {children}

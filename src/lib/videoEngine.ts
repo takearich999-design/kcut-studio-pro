@@ -5,6 +5,14 @@ import { EdlSegment } from './audioCutter';
 
 export type BeatMediaItem = HTMLImageElement | HTMLVideoElement | null;
 
+export interface ClipVariationSpec {
+  zoomOffset?: number;
+  panX?: number;
+  brightness?: number;
+  contrast?: number;
+  hookColor?: string;
+}
+
 export interface VideoRenderInput {
   template: SceneTemplate;
   scriptLines: [string, string, string];
@@ -20,11 +28,33 @@ export interface VideoRenderInput {
   modelImg?: HTMLImageElement | null;
   productImg?: HTMLImageElement | null;
   adImageEl?: HTMLImageElement | null;
+  singleVideo?: HTMLVideoElement | null;
   hookVideo?: HTMLVideoElement | null;
   bodyVideo?: HTMLVideoElement | null;
   ctaVideo?: HTMLVideoElement | null;
   audioFile?: File | null;
   edlSegments?: EdlSegment[];
+  variation?: ClipVariationSpec;
+}
+
+/**
+ * Maps an output timeline timestamp (after silence removal) back to the
+ * original source timestamp using EDL speech segments.
+ */
+export function mapOutputTimeToSourceTime(
+  outSec: number,
+  segments?: EdlSegment[]
+): number {
+  if (!segments || segments.length === 0) return Math.max(0, outSec);
+  let acc = 0;
+  for (const seg of segments) {
+    if (outSec <= acc + seg.duration) {
+      return seg.start + Math.max(0, outSec - acc);
+    }
+    acc += seg.duration;
+  }
+  const last = segments[segments.length - 1];
+  return last.end;
 }
 
 function drawRoundedRect(
@@ -51,7 +81,8 @@ function drawMediaWithZoom(
   W: number,
   H: number,
   zoom: number,
-  preserveLabelCrisp = false
+  preserveLabelCrisp = false,
+  panX = 0
 ) {
   const mw =
     media instanceof HTMLVideoElement
@@ -75,7 +106,7 @@ function drawMediaWithZoom(
     const fgScale = Math.min((W * 0.92) / mw, (H * 0.56) / mh) * zoom;
     const fgW = mw * fgScale;
     const fgH = mh * fgScale;
-    const fx = (W - fgW) / 2;
+    const fx = (W - fgW) / 2 + panX * W * 0.03;
     const fy = H * 0.25 + (H * 0.5 - fgH) / 2;
     ctx.save();
     drawRoundedRect(ctx, fx, fy, fgW, fgH, W * 0.028);
@@ -88,7 +119,7 @@ function drawMediaWithZoom(
   const baseScale = Math.max(W / mw, H / mh) * zoom;
   const dw = mw * baseScale;
   const dh = mh * baseScale;
-  const dx = (W - dw) / 2;
+  const dx = (W - dw) / 2 + panX * W * 0.04;
   const dy = (H - dh) / 2;
   ctx.drawImage(media, dx, dy, dw, dh);
 }
@@ -111,7 +142,7 @@ export function renderVideoFrame(
   tSec: number
 ) {
   const s = W / 1080;
-  const isFourBeat = Boolean(input.fourBeatMode);
+  const isFourBeat = Boolean(input.fourBeatMode) && !input.singleVideo;
   const beatDur = Math.min(2.5, Math.max(1.5, input.beatDurationSec || 2.0));
   const total = isFourBeat ? beatDur * 4 : Math.max(3, input.durationSec || 9);
 
@@ -122,7 +153,12 @@ export function renderVideoFrame(
   let segProgress = 0;
   let activeMedia: BeatMediaItem = null;
 
-  if (isFourBeat) {
+  if (input.singleVideo) {
+    const segDur = total / 3;
+    segIdx = Math.min(2, Math.max(0, Math.floor(tSec / segDur)));
+    segProgress = Math.min(1, Math.max(0, (tSec - segIdx * segDur) / segDur));
+    activeMedia = input.singleVideo;
+  } else if (isFourBeat) {
     segIdx = Math.min(3, Math.max(0, Math.floor(tSec / beatDur)));
     segProgress = Math.min(1, Math.max(0, (tSec - segIdx * beatDur) / beatDur));
     const beats = input.fourBeatMedia || [null, null, null, null];
@@ -146,7 +182,7 @@ export function renderVideoFrame(
     }
   }
 
-  // 2. Ken Burns + Fast Jump-Cut Zoom
+  // 2. Ken Burns + Fast Jump-Cut Zoom + Variation Diversity
   const kenBurns =
     input.template.zoomStart +
     (input.template.zoomEnd - input.template.zoomStart) * segProgress;
@@ -154,11 +190,25 @@ export function renderVideoFrame(
     segProgress < 0.16
       ? 1 + (input.template.jumpCutZoom - 1) * (1 - segProgress / 0.16)
       : 1;
-  const zoom = kenBurns * jumpBeat;
+  const zoom = kenBurns * jumpBeat + (input.variation?.zoomOffset || 0);
 
   if (activeMedia) {
     ctx.save();
-    drawMediaWithZoom(ctx, activeMedia, W, H, zoom, isFourBeat);
+    const bright = input.variation?.brightness ?? 1;
+    const contrast = input.variation?.contrast ?? 1;
+    if (bright !== 1 || contrast !== 1) {
+      ctx.filter = `brightness(${bright}) contrast(${contrast})`;
+    }
+    drawMediaWithZoom(
+      ctx,
+      activeMedia,
+      W,
+      H,
+      zoom,
+      isFourBeat,
+      input.variation?.panX || 0
+    );
+    ctx.filter = 'none';
     const vig = ctx.createLinearGradient(0, H * 0.45, 0, H);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, 'rgba(0,0,0,0.68)');
@@ -200,7 +250,7 @@ export function renderVideoFrame(
       ctx.lineJoin = 'round';
       ctx.strokeStyle = '#09090b';
       ctx.strokeText(ln, W * 0.48, ly, maxHookW);
-      ctx.fillStyle = idx === 0 ? '#facc15' : '#ffffff';
+      ctx.fillStyle = idx === 0 ? (input.variation?.hookColor || '#facc15') : '#ffffff';
       ctx.fillText(ln, W * 0.48, ly, maxHookW);
     });
     ctx.restore();
@@ -348,6 +398,44 @@ export interface ExportResult {
   engine: 'ffmpeg' | 'mediarecorder';
 }
 
+async function seekVideoTo(video: HTMLVideoElement, targetSec: number): Promise<void> {
+  if (!Number.isFinite(targetSec)) return;
+  const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 60;
+  const clamped = Math.max(0, targetSec % dur);
+  if (Math.abs(video.currentTime - clamped) < 0.025) return;
+  await new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      video.removeEventListener('seeked', finish);
+      resolve();
+    };
+    video.addEventListener('seeked', finish, { once: true });
+    setTimeout(finish, 180);
+    try {
+      video.currentTime = clamped;
+    } catch {
+      finish();
+    }
+  });
+}
+
+function buildAudioEdlFilter(segments: EdlSegment[]): string | null {
+  const usable = segments.filter((s) => s.duration >= 0.1).slice(0, 24);
+  if (usable.length === 0) return null;
+  if (usable.length === 1) {
+    const s = usable[0];
+    return `[1:a]atrim=start=${s.start.toFixed(3)}:end=${s.end.toFixed(3)},asetpts=PTS-STARTPTS[aout]`;
+  }
+  const parts = usable.map(
+    (s, idx) =>
+      `[1:a]atrim=start=${s.start.toFixed(3)}:end=${s.end.toFixed(3)},asetpts=PTS-STARTPTS[a${idx}]`
+  );
+  const concatInputs = usable.map((_, idx) => `[a${idx}]`).join('');
+  return `${parts.join(';')};${concatInputs}concat=n=${usable.length}:v=0:a=1[aout]`;
+}
+
 export async function exportVideo1080p(
   input: VideoRenderInput,
   onProgress: (pct: number, status: string) => void
@@ -355,7 +443,7 @@ export async function exportVideo1080p(
   const W = 1080;
   const H = 1920;
   const fps = 24;
-  const isFourBeat = Boolean(input.fourBeatMode);
+  const isFourBeat = Boolean(input.fourBeatMode) && !input.singleVideo;
   const beatDur = Math.min(2.5, Math.max(1.5, input.beatDurationSec || 2.0));
   const duration = isFourBeat ? beatDur * 4 : Math.max(3, input.durationSec || 9);
   const totalFrames = Math.round(duration * fps);
@@ -368,12 +456,45 @@ export async function exportVideo1080p(
 
   const cleanInput: VideoRenderInput = { ...input, showSafeZone: false };
 
+  // Pause any live-playing videos so offline frame-by-frame seeking is deterministic
+  const allVideos: HTMLVideoElement[] = [
+    input.singleVideo,
+    input.hookVideo,
+    input.bodyVideo,
+    input.ctaVideo,
+    ...(input.fourBeatMedia || []),
+  ].filter((m): m is HTMLVideoElement => m instanceof HTMLVideoElement);
+  allVideos.forEach((v) => {
+    try {
+      v.pause();
+    } catch {}
+  });
+
   try {
     onProgress(5, 'กำลังโหลดเอนจิน FFmpeg ในเครื่อง...');
     const ffmpeg = await getFFmpeg();
 
     for (let f = 0; f < totalFrames; f++) {
       const t = f / fps;
+      if (input.singleVideo) {
+        const srcT = mapOutputTimeToSourceTime(t, input.edlSegments);
+        await seekVideoTo(input.singleVideo, srcT);
+      } else if (isFourBeat && input.fourBeatMedia) {
+        const segIdx = Math.min(3, Math.max(0, Math.floor(t / beatDur)));
+        const media = input.fourBeatMedia[segIdx];
+        if (media instanceof HTMLVideoElement) {
+          await seekVideoTo(media, t - segIdx * beatDur);
+        }
+      } else {
+        const segDur = duration / 3;
+        const segIdx = Math.min(2, Math.max(0, Math.floor(t / segDur)));
+        const vid =
+          segIdx === 0 ? input.hookVideo : segIdx === 1 ? input.bodyVideo : input.ctaVideo;
+        if (vid) {
+          await seekVideoTo(vid, t - segIdx * segDur);
+        }
+      }
+
       renderVideoFrame(ctx, W, H, cleanInput, t);
       const blob = await new Promise<Blob>((res) =>
         canvas.toBlob((b) => res(b!), 'image/jpeg', 0.9)
@@ -386,12 +507,21 @@ export async function exportVideo1080p(
       }
     }
 
-    onProgress(70, 'กำลังเข้ารหัส H.264 1080x1920 MP4...');
+    onProgress(70, 'กำลังเข้ารหัส H.264 1080x1920 MP4 (ตัดเงียบ + ซับ)...');
     const args = ['-framerate', String(fps), '-i', 'f_%04d.jpg'];
+    const audioFilter =
+      input.audioFile && input.edlSegments && input.edlSegments.length > 0
+        ? buildAudioEdlFilter(input.edlSegments)
+        : null;
+
     if (input.audioFile) {
       const audBuf = new Uint8Array(await input.audioFile.arrayBuffer());
       await ffmpeg.writeFile('voice.audio', audBuf);
-      args.push('-i', 'voice.audio', '-shortest');
+      args.push('-i', 'voice.audio');
+      if (audioFilter) {
+        args.push('-filter_complex', audioFilter, '-map', '0:v', '-map', '[aout]');
+      }
+      args.push('-shortest');
     }
     args.push(
       '-c:v',
